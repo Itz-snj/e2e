@@ -103,16 +103,13 @@ function descends(link: string) {
   return named < 0 || !parts.includes('..', named);
 }
 
-function contained(path: string, names: readonly string[], links: readonly Entry[]) {
-  const fold = (name: string) => name.slice(path.length + 1).normalize('NFD').toLowerCase();
-  const taken = new Set(links.map((entry) => fold(entry.name)));
-  for (const name of names) {
-    const parts = fold(name).split('/');
-    for (let depth = 1; depth < parts.length; depth++) {
-      if (taken.has(parts.slice(0, depth).join('/'))) return false;
-    }
+async function real(bundle: string, inside: string) {
+  let at = bundle;
+  for (const part of inside.split('/').slice(0, -1)) {
+    at = join(at, part);
+    if (!(await lstat(at)).isDirectory()) return false;
   }
-  return links.every((entry) => descends(entry.link!));
+  return true;
 }
 
 export async function* archive(file: string, name: string, signal: AbortSignal): AsyncGenerator<string | Buffer> {
@@ -176,7 +173,6 @@ export async function extract(root: string, source: AsyncIterable<Buffer>, signa
   let path: string | undefined;
   let output: Awaited<ReturnType<typeof open>> | undefined;
   const links: Entry[] = [];
-  const names: string[] = [];
   const times = new Map<string, number>();
   try {
     for await (const header of lines(source)) {
@@ -203,7 +199,6 @@ export async function extract(root: string, source: AsyncIterable<Buffer>, signa
       }
       const name = safe(entry.name);
       path ??= name;
-      names.push(name);
       if (name !== path && !name.startsWith(path + '/')) throw new Error('Entry outside uploaded build');
       const file = join(root, name);
       if ('mtime' in header && entry.link === undefined) {
@@ -227,12 +222,16 @@ export async function extract(root: string, source: AsyncIterable<Buffer>, signa
     await output?.close();
   }
   if (!path) throw new Error('Missing upload');
-  if (!contained(path, names, links)) throw new Error('Unsafe upload link');
+  const bundle = await realpath(join(root, path));
   for (const entry of links) {
     signal.throwIfAborted();
-    await symlink(entry.link!, join(root, entry.name));
+    const placed =
+      descends(entry.link!) &&
+      (await real(bundle, entry.name.slice(path.length + 1))
+        .then((held) => held && symlink(entry.link!, join(root, entry.name)).then(() => true))
+        .catch(() => false));
+    if (!placed) throw new Error('Unsafe upload link');
   }
-  const bundle = await realpath(join(root, path));
   for (const entry of links) {
     signal.throwIfAborted();
     const file = join(root, entry.name);

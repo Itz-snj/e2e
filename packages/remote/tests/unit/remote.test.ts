@@ -1101,7 +1101,7 @@ it('reclaims a vanished runner and rejects archive traversal', async () => {
   const chained = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/Up","link":".."}\n{"name":"build/out","link":"d/up/../../gone/file"}\n');
   expect(chained.status).toBe(400);
   expect(await chained.text()).toContain('Unsafe upload link');
-  const through = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/Up","link":".."}\n{"name":"build/d/up/in","link":"d"}\n');
+  const through = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/s","link":".."}\n{"name":"build/d/ſ/in","link":"../gone/x"}\n');
   expect(through.status).toBe(400);
   expect(await through.text()).toContain('Unsafe upload link');
   expect((await upload('{"name":"build"}\n{"name":"build/file","mode":384,"size":4}\nabc')).status).toBe(400);
