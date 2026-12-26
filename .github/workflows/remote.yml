@@ -3,6 +3,8 @@ name: remote
 # @e2e-dev/remote across a real machine boundary: the runner on the job's
 # machine, the browser, the Electron app, and the web app in containers built
 # from the packed packages (apps/testbed/remote), once behind a stock nginx.
+# A Windows job runs the package's own tests and the Electron testbed through
+# a host there, where paths, links, and process trees differ.
 # Runs for pull requests, merge queue
 # entries, and pushes to main that can reach it (the `changes` job says
 # which); a manual dispatch always runs it. `remote gate` is the check to
@@ -102,11 +104,43 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # The host and the runner on Windows, as two processes of one machine: the
+  # package's tests on Windows paths and links, then the Electron testbed and
+  # an uploaded build through serveEngine(). GitHub-hosted, as electron-windows
+  # is: no Blacksmith label runs Windows.
+  windows:
+    needs: changes
+    if: ${{ needs.changes.outputs.remote == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # .github/actions/turbo-cache exchanges the job's OIDC token for the cache's.
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@9fd676a19091d4595eefd76e4bd31c97133911f1 # v4.2.0
+      - uses: ./.github/actions/node
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: ./.github/actions/workspace-install
+      - uses: ./.github/actions/turbo-cache
+      - name: Build
+        run: pnpm exec turbo run build --filter=@e2e-dev/remote --filter=@e2e-dev/electron-testbed^...
+      - name: Remote unit tests
+        run: pnpm --filter @e2e-dev/remote run test:unit
+      - name: Electron testbed through a remote host
+        run: pnpm --filter @e2e-dev/electron-testbed run test:remote
+
   # The one check for the ruleset to require from this workflow. A skipped
   # job passes (the change cannot reach it); a failed or cancelled one fails it.
   gate:
     name: remote gate
-    needs: [changes, docker]
+    needs: [changes, docker, windows]
     if: ${{ always() }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

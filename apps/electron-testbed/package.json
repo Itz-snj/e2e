@@ -9,6 +9,7 @@
     "start": "electron .",
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit && node node_modules/e2e/dist/cli/bin.js run",
+    "test:remote": "node remote-local.ts",
     "test:agent": "node node_modules/e2e/dist/cli/bin.js run --config e2e.agent.config.ts"
   },
   "dependencies": {
