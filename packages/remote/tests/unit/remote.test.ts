@@ -164,7 +164,10 @@ it('authenticates before negotiation and refuses doctor and other runs during a 
     });
   const versions = { remoteVersion: expect.any(String), coreVersion: expect.any(String), engine: { name: 'scripted', version: '1.2.3' } };
   expect(await health()).toEqual({ status: 200, body: { busy: false, protocol: 10, ...versions } });
-  expect((await health('rebound.example:4310')).status).toBe(403);
+  const rebound = await health('rebound.example:4310');
+  expect(rebound.status).toBe(403);
+  expect(rebound.body).toContain('serves only loopback names');
+  expect(rebound.body).not.toContain('stack');
   const runtime = await start();
   expect(await health('localhost:4310')).toEqual({ status: 200, body: { busy: true, protocol: 10, ...versions } });
   expect(await client.doctor!(input)).toMatchObject([{ id: 'remote', status: 'fail', message: expect.stringContaining('busy') }]);

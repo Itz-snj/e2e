@@ -69,6 +69,7 @@ class Refusal extends Error {
     message: string,
   ) {
     super(message);
+    this.stack = `${this.name}: ${message}`;
   }
 }
 
