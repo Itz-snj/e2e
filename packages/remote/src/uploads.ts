@@ -97,36 +97,22 @@ export function buildPath(path: string | undefined) {
   return safe(name === '' || name === '.' ? 'app' : name);
 }
 
-function settle(from: readonly string[], link: string, links: ReadonlyMap<string, string>) {
-  const at = [...from];
-  const ahead = link.split('/');
-  let hops = 0;
-  for (let part = ahead.shift(); part !== undefined; part = ahead.shift()) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (at.pop() === undefined) return false;
-      continue;
-    }
-    at.push(part);
-    const next = links.get(at.join('/'));
-    if (next === undefined) continue;
-    if (++hops > 64) return false;
-    at.pop();
-    ahead.unshift(...next.split('/'));
-  }
-  return true;
+function descends(link: string) {
+  const parts = link.split('/').filter((part) => part !== '' && part !== '.');
+  const named = parts.findIndex((part) => part !== '..');
+  return named < 0 || !parts.includes('..', named);
 }
 
 function contained(path: string, names: readonly string[], links: readonly Entry[]) {
-  const inside = (name: string) => name.slice(path.length + 1);
-  const targets = new Map(links.map((entry) => [inside(entry.name), entry.link!]));
+  const fold = (name: string) => name.slice(path.length + 1).normalize('NFD').toLowerCase();
+  const taken = new Set(links.map((entry) => fold(entry.name)));
   for (const name of names) {
-    const parts = inside(name).split('/');
+    const parts = fold(name).split('/');
     for (let depth = 1; depth < parts.length; depth++) {
-      if (targets.has(parts.slice(0, depth).join('/'))) return false;
+      if (taken.has(parts.slice(0, depth).join('/'))) return false;
     }
   }
-  return links.every((entry) => settle(inside(entry.name).split('/').slice(0, -1), entry.link!, targets));
+  return links.every((entry) => descends(entry.link!));
 }
 
 export async function* archive(file: string, name: string, signal: AbortSignal): AsyncGenerator<string | Buffer> {

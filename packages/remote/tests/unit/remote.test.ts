@@ -1098,10 +1098,10 @@ it('reclaims a vanished runner and rejects archive traversal', async () => {
   const escape = await upload('{"name":"build"}\n{"name":"build/out","link":"../private"}\n');
   expect(escape.status).toBe(400);
   expect(await escape.text()).toContain('Unsafe upload');
-  const chained = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/up","link":".."}\n{"name":"build/out","link":"d/up/../../gone/file"}\n');
+  const chained = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/Up","link":".."}\n{"name":"build/out","link":"d/up/../../gone/file"}\n');
   expect(chained.status).toBe(400);
   expect(await chained.text()).toContain('Unsafe upload link');
-  const through = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/up","link":".."}\n{"name":"build/d/up/in","link":"d"}\n');
+  const through = await upload('{"name":"build"}\n{"name":"build/d"}\n{"name":"build/d/Up","link":".."}\n{"name":"build/d/up/in","link":"d"}\n');
   expect(through.status).toBe(400);
   expect(await through.text()).toContain('Unsafe upload link');
   expect((await upload('{"name":"build"}\n{"name":"build/file","mode":384,"size":4}\nabc')).status).toBe(400);
