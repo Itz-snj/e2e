@@ -116,8 +116,8 @@ fn describe(server: &Server, listed: &Listed, call: &Call) -> DeviceInfo {
 
 fn describe_all(server: &Server, listed: &[Listed], call: &Call) -> Vec<DeviceInfo> {
     std::thread::scope(|scope| {
-        let asked: Vec<_> = listed.iter().map(|device| (device, scope.spawn(|| describe(server, device, call)))).collect();
-        asked.into_iter().filter_map(|(_, answer)| answer.join().ok()).collect()
+        let asked: Vec<_> = listed.iter().map(|device| scope.spawn(|| describe(server, device, call))).collect();
+        asked.into_iter().filter_map(|answer| answer.join().ok()).collect()
     })
 }
 
@@ -158,12 +158,18 @@ impl MobileBackend for Android {
             DriverFailure::invalid_argument(format!("{}: {device_id} is neither a connected device nor a virtual device of this machine", call.label()))
                 .with_hint("name a serial from `adb devices` or a virtual device from `emulator -list-avds`")
         })?;
-        let running =
-            describe_all(&server, &listed, call).into_iter().find(|device| device.kind != DeviceKind::Device && device.name == avd.name.replace('_', " "));
-        match running {
-            Some(device) => emulator::wait_until_booted(&server, &device.id, None, call),
+        let described = describe_all(&server, &listed, call);
+        let running = described.into_iter().find(|device| device.kind != DeviceKind::Device && device.name == avd.name.replace('_', " "));
+        // While one starts, only its console knows its name. Android runs no second one.
+        let starting = || listed.iter().find(|device| emulator::avd_of(&device.serial, call).as_ref() == Some(&avd.name)).map(|device| device.serial.clone());
+        match running.map(|device| device.id).or_else(starting) {
+            Some(serial) => emulator::wait_until_booted(&server, &serial, None, call),
             None => emulator::boot(&server, &avd.name, call),
         }
+    }
+
+    fn booted_from(&self, device_id: &str, call: &Call) -> Vec<String> {
+        if Server::new(None, None).is_local() { emulator::sources_of(device_id, &emulator::avds(), call) } else { Vec::new() }
     }
 
     fn open(&self, config: &DeviceSessionConfig, claim: &Claim, call: &Call) -> Outcome<OpenedSession> {
@@ -252,27 +258,6 @@ impl AndroidSession {
         self.info.kind == DeviceKind::Tv
     }
 
-    fn wait_still(&mut self, params: &SettleParams, call: &Call) -> Outcome<SettleResult> {
-        let started = Instant::now();
-        let limit = Duration::from_millis(params.timeout_ms.into());
-        let (mut frames, mut first) = (0, true);
-        loop {
-            let left = limit.saturating_sub(started.elapsed()).min(call.remaining());
-            let idle = self.changed_at.elapsed().as_millis().min(i32::MAX as u128) as u32;
-            let arguments = Arguments::default().count(params.quiet_ms).count(left.min(SETTLE_SLICE).as_millis() as u32).count(idle);
-            // Only the first slice starts to look anew.
-            let arguments = arguments.flag(first);
-            first = false;
-            let answer = self.agent.request(Operation::Settle, &arguments, call)?;
-            let step = Reader::new(&answer).settled()?;
-            frames += step.frames;
-            if step.settled || started.elapsed() >= limit {
-                return Ok(SettleResult { settled: step.settled, waited_ms: started.elapsed().as_secs_f64() * 1000.0, frames });
-            }
-            call.check()?;
-        }
-    }
-
     fn capture(&mut self, params: &ScreenshotParams, call: &Call) -> Outcome<ScreenshotResult> {
         let scale = self.current_geometry(call)?.scale();
         let quality = params.quality.unwrap_or(JPEG_QUALITY).clamp(1, 100);
@@ -298,7 +283,7 @@ impl AndroidSession {
 impl Drop for AndroidSession {
     /// The server on the device ends by itself when its connection closes.
     fn drop(&mut self) {
-        self.release(&Call::new("closeSession", CLEANUP, crate::CancelToken::default()));
+        self.release(&Call::new("closeSession", CLEANUP, crate::call::CancelToken::default()));
     }
 }
 

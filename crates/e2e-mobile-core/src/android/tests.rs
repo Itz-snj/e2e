@@ -84,7 +84,12 @@ fn device(
             server::host_until_closed(stream);
         } else if asked.starts_with("localabstract:") {
             while let Some((id, operation, arguments)) = server::request(stream) {
-                let answer = if operation == Operation::Hello as u8 { server::hello() } else { serve(operation, &arguments) };
+                let answer = if operation == Operation::Hello as u8 {
+                    server::hello()
+                } else {
+                    let answer = serve(operation, &arguments);
+                    if operation == Operation::LockState as u8 && answer.is_empty() { vec![0, 1, 0] } else { answer }
+                };
                 server::answer(stream, id, 0, false, &answer);
             }
         } else if service(asked, stream) {
@@ -161,30 +166,43 @@ fn front(package: &str, pid: i32, home: bool) -> Vec<u8> {
 }
 
 /// A phone on which every app starts, and which then has `shown` in front.
-fn shows_after_a_start(shown: impl Fn(usize) -> Vec<u8> + Send + Sync + 'static) -> (FakeAdb, AndroidSession) {
+fn shows_after_a_start(locked: bool, shown: impl Fn(usize) -> Vec<u8> + Send + Sync + 'static) -> (FakeAdb, AndroidSession) {
     let looks = AtomicUsize::new(0);
     let service = |asked: &str, stream: &mut TcpStream| {
         let start = words(asked).is_some_and(|command| command.starts_with("package resolve-activity"));
         start && stream.write_all(b"dev.app/.Main").is_ok()
     };
-    phone(service, move |operation, _| if operation == Operation::Foreground as u8 { shown(looks.fetch_add(1, Ordering::SeqCst)) } else { Vec::new() })
+    phone(service, move |operation, _| match operation {
+        value if value == Operation::Foreground as u8 => shown(looks.fetch_add(1, Ordering::SeqCst)),
+        value if value == Operation::LockState as u8 => vec![locked.into(), 1, 0],
+        _ => Vec::new(),
+    })
 }
 
 #[test]
 fn an_app_is_open_once_it_is_in_front_or_under_a_prompt() {
-    let (_adb, mut session) = shows_after_a_start(|look| if look < 2 { front("dev.launcher", 5, true) } else { front("dev.app", 7, false) });
+    let (_adb, mut session) = shows_after_a_start(false, |look| if look < 2 { front("dev.launcher", 5, true) } else { front("dev.app", 7, false) });
     let opened = session.open_app(&relaunch(), &call(5000)).unwrap();
     assert_eq!((opened.bundle_id.as_str(), opened.pid), ("dev.app", Some(7)));
 
-    let (_adb, mut session) = shows_after_a_start(|_| front("com.google.android.permissioncontroller", 9, false));
+    let (_adb, mut session) = shows_after_a_start(false, |_| front("com.google.android.permissioncontroller", 9, false));
     let opened = session.open_app(&relaunch(), &call(5000)).unwrap();
     assert_eq!((opened.bundle_id.as_str(), opened.pid), ("dev.app", None));
 
-    let (_adb, mut session) = shows_after_a_start(|_| front("dev.launcher", 5, true));
+    let (_adb, mut session) = shows_after_a_start(false, |_| front("dev.launcher", 5, true));
     let failure = session.open_app(&relaunch(), &call(60_000)).unwrap_err();
     assert_eq!((failure.code, failure.delivered), (DriverErrorCode::AppNotOpen, true));
     assert!(failure.message.contains("dev.launcher"), "{}", failure.message);
     assert_eq!(session.foreground_app(&call(5000)).unwrap(), None, "no app was opened");
+}
+
+#[test]
+fn a_locked_screen_refuses_an_app_relaunch_before_stopping_the_app() {
+    let (adb, mut session) = shows_after_a_start(true, |_| front("dev.app", 7, false));
+    let failure = session.open_app(&relaunch(), &call(5000)).unwrap_err();
+    assert_eq!((failure.code, failure.delivered), (DriverErrorCode::AppNotOpen, false));
+    assert!(failure.hint.is_some_and(|hint| hint.contains("unlock")));
+    assert!(commands(&adb).iter().all(|command| !command.starts_with("activity force-stop ") && !command.starts_with("activity start-activity ")));
 }
 
 #[test]
@@ -464,7 +482,7 @@ fn a_tap_at_a_covered_element_waits_until_it_is_uncovered() {
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
     let nodes = tree::nodes(&tree, &session.geometry);
     let node = nodes.iter().find(|node| node.label.as_deref() == Some("Submit") || node.value.as_deref() == Some("Submit")).unwrap();
-    let target = NodeTarget { role: node.role.clone(), identifier: node.identifier.clone(), label: node.label.clone(), rect: node.rect };
+    let target = NodeTarget { role: node.role.clone(), identifier: node.identifier.clone(), label: node.label.clone(), rect: node.rect, parent: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
     let failure = session.tap(&tap, &call(200)).unwrap_err();
     assert_eq!((failure.code, failure.delivered), (DriverErrorCode::ElementNotActionable, false));
@@ -504,7 +522,7 @@ fn frames_that_look_the_same_hold_a_tap_only_until_the_last_change_showed() {
     );
     let tree = session.agent.tree(None, None, false, &call(5000)).unwrap();
     let node = tree::nodes(&tree, &session.geometry).into_iter().find(|node| node.label.as_deref() == Some("Submit")).unwrap();
-    let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect };
+    let target = NodeTarget { role: node.role, identifier: node.identifier, label: node.label, rect: node.rect, parent: None };
     let tap = TapParams { point: node.rect.center(), target: Some(target) };
     session.changed_at = Instant::now() - Duration::from_secs(60);
     session.tap(&tap, &call(5000)).unwrap();
@@ -956,7 +974,8 @@ fn recorder(asked: &str, stream: &mut TcpStream, interrupted: &AtomicBool, last_
     }
     let mut header = [0; 8];
     while stream.read_exact(&mut header).is_ok() {
-        read_exact(stream, u32::from_le_bytes(header[4..].try_into().unwrap()) as usize);
+        let path = read_exact(stream, u32::from_le_bytes(header[4..].try_into().unwrap()) as usize);
+        assert_eq!(String::from_utf8_lossy(&path), "/data/local/tmp/e2e-video-42.mp4", "another machine's recording is not this one's");
         let answer = match &header[..4] {
             b"STAT" => [&b"STAT"[..], &0o100_644u32.to_le_bytes(), &5u32.to_le_bytes(), &[0; 4]].concat(),
             _ => sends(),
@@ -1006,7 +1025,7 @@ fn a_recording_that_android_cut_off_is_a_failure() {
             }
             recorder(asked, stream, &interrupted, &[], || whole.clone())
         };
-        let (_adb, mut session) = phone(ends, |_, _| Vec::new());
+        let (adb, mut session) = phone(ends, |_, _| Vec::new());
         let params = video(&format!("limit-{limit}"), false);
         session.start_video(&params, &call(5000)).unwrap();
         let stopped = session.stop_video(&call(5000));
@@ -1014,6 +1033,7 @@ fn a_recording_that_android_cut_off_is_a_failure() {
         if let Err(failure) = stopped {
             assert!(failure.delivered && failure.message.contains("3 minutes"), "{}", failure.message);
         }
+        assert!(!adb.services().iter().any(|service| service.contains("kill")), "its process id may be another's by now");
         let _ = std::fs::remove_file(&params.path);
     }
 }
@@ -1024,12 +1044,13 @@ fn a_recording_whose_transfer_failed_is_brought_here_by_the_next_stop() {
     let index = [&36u32.to_be_bytes()[..], b"moov", &28u32.to_be_bytes(), b"mvhd", &[0; 12], &1000u32.to_be_bytes(), &2500u32.to_be_bytes()].concat();
     let whole = [&b"DATA"[..], &(index.len() as u32).to_le_bytes(), &index, b"DONE\0\0\0\0"].concat();
     let sends = move || if transfers.fetch_add(1, Ordering::SeqCst) == 0 { Vec::new() } else { whole.clone() };
-    let (_adb, mut session) = phone(move |asked, stream| recorder(asked, stream, &interrupted, &packet(3, &[0]), &sends), |_, _| Vec::new());
+    let (adb, mut session) = phone(move |asked, stream| recorder(asked, stream, &interrupted, &packet(3, &[0]), &sends), |_, _| Vec::new());
     let params = video("transfer", false);
     session.start_video(&params, &call(5000)).unwrap();
     let failure = session.stop_video(&call(5000)).unwrap_err();
     assert_eq!((failure.delivered, failure.retryable), (false, true), "{}", failure.message);
     assert_eq!(session.stop_video(&call(5000)).unwrap().duration_ms, 2500.0);
+    assert!(adb.services().last().unwrap().ends_with("rm -f /data/local/tmp/e2e-video-42.mp4"));
     let _ = std::fs::remove_file(&params.path);
 }
 
@@ -1055,6 +1076,23 @@ fn the_touch_setting_comes_back_although_the_answer_to_its_change_was_lost() {
     drop(session);
     let restored = commands(&adb).into_iter().filter(|command| command == "settings delete system show_touches").count();
     assert_eq!(restored, 2, "the end of the session tries again");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_demo_setting_comes_back_although_the_answer_to_its_change_was_lost() {
+    let service = |asked: &str, stream: &mut TcpStream| match words(asked).as_deref() {
+        Some("settings get global sysui_demo_allowed") => stream.write_all(b"null").is_ok(),
+        Some("settings put global sysui_demo_allowed 1") => {
+            adb::tests::reset(stream);
+            true
+        }
+        _ => false,
+    };
+    let (adb, mut session) = phone(service, |_, _| Vec::new());
+    let params = ScreenshotParams { format: ImageFormat::Png, quality: None, normalize_status_bar: true };
+    assert!(session.screenshot(&params, &call(5000)).is_err());
+    assert_eq!(commands(&adb).last().unwrap(), "settings delete global sysui_demo_allowed");
 }
 
 /// Android stays with the app for a while after the home key, and the launcher is what is left once the app was closed.
