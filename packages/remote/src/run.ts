@@ -593,7 +593,7 @@ export class Run {
     this.lifetime.abort();
     this.callbacks.close();
     for (const { peer } of this.sessions.values()) peer.close();
-    const errors: unknown[] = [...this.broken];
+    const errors: unknown[] = [];
     const alive = setInterval(() => {}, 60_000);
     try {
       const settled = AbortSignal.timeout(Math.min(settleMs, timeoutMs));
@@ -602,6 +602,7 @@ export class Run {
       } catch (error) {
         errors.push(error);
       }
+      errors.unshift(...this.broken);
       for (const level of [
         Array.from(this.sessions.values(), (s) => s.handle),
         [...this.runtimes.values()],

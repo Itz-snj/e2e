@@ -1344,6 +1344,33 @@ it('starts no replacement on a ticket whose runtime failed its own disposal', as
   await lease.dispose!({ signal });
 });
 
+it('starts no replacement on a ticket whose runtime fails a disposal the replacement interrupts', async () => {
+  let entered = false;
+  const { client, options } = await setup(undefined, {
+    async provision() {
+      return { resources: ['device'] };
+    },
+    async start() {
+      return {
+        launch: async () => ({ dispose: async () => {} }),
+        dispose: (given) =>
+          new Promise<void>((_resolve, reject) => {
+            entered = true;
+            given.signal.addEventListener('abort', () => reject(new Error('device still in use')));
+          }),
+      };
+    },
+  });
+  const lease = await client.provision!(provision);
+  const worker = { ...input, resource: lease.resources![0] };
+  const first = await remote(options).start!(worker);
+  const closing = first.dispose({ signal }).catch((error: unknown) => error);
+  await vi.waitFor(() => expect(entered).toBe(true));
+  await expect(client.start!(worker)).rejects.toThrow('could not release the resource');
+  await closing;
+  await lease.dispose!({ signal });
+});
+
 it('keeps unreserved worker capacity and the hosted limit', async () => {
   const { client } = await setup(undefined, {
     async provision() {
