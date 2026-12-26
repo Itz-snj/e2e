@@ -424,8 +424,12 @@ export class Run {
     if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0 || index >= owner.capacity) {
       throw new Error('Invalid remote resource ticket');
     }
-    const holder = owner.holders.get(index);
-    if (holder && holder !== this) await this.evict(holder).catch(() => {});
+    for (let holder = owner.holders.get(index); holder && holder !== this; ) {
+      await this.evict(holder).catch(() => {});
+      const next = owner.holders.get(index);
+      if (next === holder) break;
+      holder = next;
+    }
     if (owner.unclean.has(index)) {
       throw new EngineError('ENGINE_FAILURE', 'Remote host could not release the resource its last worker held, so it does not start another on it', {
         retryable: false,

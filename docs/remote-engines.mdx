@@ -303,8 +303,10 @@ engine: remote({
 }),
 ```
 
-A member that installs a build, such as the mobile engine's
-[`app.install()`](/reference/mobile#install), sends the build the same way.
+The mobile engine's [`app.install(path)`](/reference/mobile#install) sends
+the build at that path from the runner too. With no argument it installs
+the target's `app.appPath`: the host's own copy, unless `uploadApp` sent the
+runner's.
 
 The host installs and runs what a runner sends, so give the token only to
 runners you'd let run code on the host, and host on a sandbox or a machine

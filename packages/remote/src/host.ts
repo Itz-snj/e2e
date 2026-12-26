@@ -149,7 +149,7 @@ export async function serveEngine({
       const failed = workers.find((worker) => worker.status === 'rejected');
       if (failed) throw failed.reason;
     } finally {
-      connections.delete(run.id);
+      if (connections.get(run.id) === run) connections.delete(run.id);
       clearTimeout(leases.get(run));
       leases.delete(run);
       if (!connections.size) {

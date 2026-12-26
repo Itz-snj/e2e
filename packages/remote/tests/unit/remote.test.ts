@@ -1283,6 +1283,47 @@ it('ends the runtime a ticket still holds before a replacement worker starts on 
   await lease.dispose!({ signal });
 });
 
+it('lets two replacements for one ticket start one after the other, never together', async () => {
+  let live = 0;
+  let closing = false;
+  const found: number[] = [];
+  let free = (): void => {};
+  const freed = new Promise<void>((resolve) => {
+    free = resolve;
+  });
+  const { client, options, host } = await setup(undefined, {
+    async provision() {
+      return { resources: ['device'] };
+    },
+    async start() {
+      found.push(live);
+      live += 1;
+      const first = found.length === 1;
+      return {
+        launch: async () => ({ dispose: async () => {} }),
+        async dispose() {
+          if (first) {
+            closing = true;
+            await freed;
+          }
+          live -= 1;
+        },
+      };
+    },
+  });
+  const lease = await client.provision!(provision);
+  const worker = { ...input, resource: lease.resources![0] };
+  await remote(options).start!(worker);
+  const replacements = Promise.allSettled([remote(options).start!(worker), remote(options).start!(worker)]);
+  await vi.waitFor(() => expect(closing).toBe(true));
+  await fetch(host.endpoint + '/health');
+  free();
+  const started = (await replacements).filter((outcome) => outcome.status === 'fulfilled');
+  expect(found.every((count) => count === 0)).toBe(true);
+  for (const outcome of started) await outcome.value.dispose({ signal }).catch(() => {});
+  await lease.dispose!({ signal });
+});
+
 it('starts no replacement on a ticket whose last runtime could not be released', async () => {
   let started = 0;
   const { client, options } = await setup(undefined, {
