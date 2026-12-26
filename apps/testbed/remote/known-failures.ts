@@ -86,6 +86,13 @@ export const knownFailures: readonly KnownFailure[] = [
     reason: liveTracker,
   },
   {
+    file: 'tests/frame-goto.e2e.ts',
+    title: 'frame goto > should continue after client redirect',
+    reason:
+      'The test expects the words "timed out" in the navigation error. The engine words that message on the host, and the runner\'s own timer for the step runs beside it. Whichever ends first words the error, and the runner\'s says the operation exceeded its budget. Seen on CI runners only, not on a quiet machine.',
+    racy: true,
+  },
+  {
     file: 'tests/wait-for-navigation.e2e.ts',
     title: 'page wait for navigation > should respect timeout',
     reason: timeoutMessage,
