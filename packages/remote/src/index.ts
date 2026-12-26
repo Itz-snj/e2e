@@ -28,9 +28,9 @@ export interface RemoteOptions<O, E extends Engine> {
   /** What the factory is called with, here and on the host. */
   options?: O;
   /**
-   * Sends the build at the target's `app.appPath` to the host, which must
-   * set `allowUploads`. Off by default: `app.appPath` then names an app that
-   * is already on the host, relative to the host's project.
+   * Sends the build at the target's `app.appPath` to the host. Off by
+   * default: `app.appPath` then names an app that is already on the host,
+   * relative to the host's project.
    */
   uploadApp?: boolean;
 }

@@ -64,8 +64,8 @@ at a time. `GET /health` needs no token and answers `200` with
 `busy`, the host's `protocol` number, its `remoteVersion` and `coreVersion`,
 and the `engine` name and version, for an orchestrator to probe.
 `app.appPath` in `options` names an app on the host. To send a build
-from the runner instead, set `uploadApp: true` in `remote()` and
-`allowUploads: true` on the host, which installs and runs what it is sent.
+from the runner instead, set `uploadApp: true` in `remote()`. The host
+installs and runs what it is sent.
 The host keeps the builds and files it has received for as long as it runs,
 so the runner skips sending one the host already has.
 

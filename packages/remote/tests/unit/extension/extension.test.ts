@@ -112,7 +112,6 @@ interface Ends {
   readonly runner: SessionFiles;
   readonly host: SessionFiles;
   readonly projectRoot: string;
-  readonly allowUploads?: boolean;
 }
 
 function scriptedHandle(log: HostLog, disk: Disk = { root: '/nonexistent', downloads: '/nonexistent' }): EngineSessionHandle {
@@ -332,7 +331,7 @@ const engine = {
     reads: [
       { member: 'context.addInitScript', path: 'property' },
       { member: 'context.route(argument 2)(argument 1).fulfill', path: 'property' },
-      { member: 'app.install', path: 'argument', build: true },
+      { member: 'app.install', path: 'argument' },
     ],
     writes: ['context.waitForDownload', 'context.waitForDownloads'],
   },
@@ -362,7 +361,7 @@ async function connect(handle: EngineSessionHandle, through?: Through, ends: End
       return through === undefined ? send() : through(method, text, send);
     },
   };
-  const opened = await exportExtension({ engine, handle, channel: host, files: ends.host, signal: pair.host.closed, allowUploads: ends.allowUploads === true });
+  const opened = await exportExtension({ engine, handle, channel: host, files: ends.host, signal: pair.host.closed });
   const extend = await importExtension({ engine, channel: runner, opened, files: ends.runner, projectRoot: ends.projectRoot });
   return { pair, sent, extend: extend!, channels: { host, runner } };
 }
@@ -571,7 +570,7 @@ describe('the extension proxy', () => {
     const local = await script(scriptedHandle(localLog, { root: project, downloads: runnerDisk }).extend!(recorder().factory, runnerScreen), localLog);
     const hostLog = newLog();
     const ends = { runner: filesInto(hostDisk), host: filesInto(runnerDisk), projectRoot: project };
-    const { extend } = await connect(scriptedHandle(hostLog, { root: hostDisk, downloads: hostDisk }), undefined, { ...ends, allowUploads: true });
+    const { extend } = await connect(scriptedHandle(hostLog, { root: hostDisk, downloads: hostDisk }), undefined, ends);
     const remote = await script(extend(recorder().factory, runnerScreen), hostLog);
 
     expect(local.read).toEqual(['window.inline = true;', 'window.ready = true;', '{"ok":true}']);
@@ -595,24 +594,6 @@ describe('the extension proxy', () => {
       expect(file.startsWith(runnerDisk)).toBe(true);
       expect(path.basename(file)).toMatch(/^\d-/);
     }
-
-    const closed = await connect(scriptedHandle(newLog(), { root: hostDisk, downloads: hostDisk }), undefined, ends);
-    const install = (closed.extend(recorder().factory, runnerScreen).app as Members)['install']!;
-    expect(await install()).toBe('configured');
-    await expect(install('Demo.app' as never)).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('allowUploads: true') });
-
-    let sent = 0;
-    const counted: SessionFiles = {
-      builds: false,
-      send: async (file, options) => {
-        sent += 1;
-        return ends.runner.send(file, options);
-      },
-    };
-    const told = await connect(scriptedHandle(newLog(), { root: hostDisk, downloads: hostDisk }), undefined, { ...ends, runner: counted });
-    const early = (told.extend(recorder().factory, runnerScreen).app as Members)['install']!('Demo.app' as never);
-    await expect(early).rejects.toMatchObject({ code: 'POLICY_DENIED', message: expect.stringContaining('allowUploads: true') });
-    expect(sent).toBe(0);
   });
 
   it('disposes an object a member returned on the host, and refuses to read what only the host keeps current', async () => {

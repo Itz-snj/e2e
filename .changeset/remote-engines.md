@@ -12,6 +12,6 @@ await serveEngine({ engine: web, port: 4310, token: process.env.E2E_REMOTE_TOKEN
 engine: remote({ endpoint: 'http://127.0.0.1:4310', token: process.env.E2E_REMOTE_TOKEN!, engine: web, options: { app: { url: 'http://localhost:3000' } } }),
 ```
 
-`app.appPath` in `options` names an app on the host. Set `uploadApp: true` in `remote()` and `allowUploads: true` on the host to send a build from the runner instead.
+`app.appPath` in `options` names an app on the host. Set `uploadApp: true` in `remote()` to send a build from the runner instead.
 
 See [Remote engines](https://e2e.com/docs/remote-engines).

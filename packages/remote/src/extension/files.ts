@@ -2,7 +2,7 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ConfigurationError, type Engine } from '@e2e-dev/core/engine';
+import type { Engine } from '@e2e-dev/core/engine';
 import type { SessionFiles } from '../channel.ts';
 import { isPlainObject } from './codec.ts';
 
@@ -13,7 +13,6 @@ export interface SentArgs {
 
 export interface FileRead {
   readonly path: 'argument' | 'property';
-  readonly build: boolean;
 }
 
 export function fileReads(engine: Engine): ReadonlyMap<string, FileRead> {
@@ -21,8 +20,8 @@ export function fileReads(engine: Engine): ReadonlyMap<string, FileRead> {
   const reads = new Map<string, FileRead>();
   for (const entry of Array.isArray(entries) ? entries : []) {
     if (!isPlainObject(entry)) continue;
-    const { member, path: shape, build } = entry;
-    if (typeof member === 'string' && (shape === 'argument' || shape === 'property')) reads.set(member, { path: shape, build: build === true });
+    const { member, path: shape } = entry;
+    if (typeof member === 'string' && (shape === 'argument' || shape === 'property')) reads.set(member, { path: shape });
   }
   return reads;
 }
@@ -39,7 +38,6 @@ export function sendArgs(files: SessionFiles, projectRoot: string, reads: Readon
   const holder = read.path === 'property' && isPlainObject(first) ? first : undefined;
   const named = namedPath(read, args);
   if (named === undefined) return undefined;
-  if (read.build && files.builds === false) return Promise.reject(refusedBuild(place));
   const local = path.resolve(projectRoot, named);
   return stage(files, local, signal).then((remote) => ({
     args: [holder === undefined ? remote : { ...holder, path: remote }, ...rest],
@@ -61,15 +59,11 @@ export function sendResult(files: SessionFiles, listed: boolean, result: Promise
   });
 }
 
-export function namedPath(read: FileRead, args: readonly unknown[]): string | undefined {
+function namedPath(read: FileRead, args: readonly unknown[]): string | undefined {
   const [first] = args;
   const holder = read.path === 'property' && isPlainObject(first) ? first : undefined;
   const named = read.path === 'property' ? holder?.['path'] : first;
   return typeof named === 'string' && named !== '' ? named : undefined;
-}
-
-export function refusedBuild(place: string): ConfigurationError {
-  return new ConfigurationError('POLICY_DENIED', `${place} installs a build the runner sends, which this host does not take; start the host with allowUploads: true`);
 }
 
 async function stage(files: SessionFiles, local: string, signal: AbortSignal | undefined): Promise<string> {

@@ -169,8 +169,7 @@ engine, run script in its pages. The engine is created from the options the
 runner sends, and some engines take a program to start (Electron's
 `executablePath`, `env` and `cwd`) or run the runner's code in the app
 (`app.evaluate`), so treat the token as code execution as the host's OS
-user and run the host in a container or VM. `allowUploads` only decides
-whether a runner may bring a build of its own.
+user and run the host in a container or VM.
 
 The host speaks plain HTTP and listens on `127.0.0.1` unless `host` says
 otherwise. The token and all traffic cross a non-loopback bind in the
@@ -182,9 +181,8 @@ cannot reach it under a name of its own.
 
 `app.appPath` in the options a runner sends names an app on the host unless
 the runner sets `uploadApp`, so a token holder can have the engine start any app the host
-machine has. A build the runner sends is code the host installs and runs,
-so the host refuses one unless it was started with `allowUploads: true`. An accepted
-build is unpacked into a directory of its own, and an entry or link that
+machine has. A build the runner sends is code the host installs and runs. It
+is unpacked into a directory of its own, and an entry or link that
 would land outside it fails the upload. The host keeps it, under the sha256
 of the bytes it received, until it stops or needs the space, so a later run
 with the same token that names that digest is given the copy instead of

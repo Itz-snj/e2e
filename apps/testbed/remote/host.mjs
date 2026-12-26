@@ -33,7 +33,7 @@ if (kind === 'web') {
   app = await startApp();
   served = { engine: web };
 } else if (kind === 'electron') {
-  served = { engine: electron, projectRoot: path.resolve('electron-testbed'), allowUploads: process.env.E2E_REMOTE_ALLOW_UPLOADS === '1' };
+  served = { engine: electron, projectRoot: path.resolve('electron-testbed') };
 } else {
   throw new Error(`Unknown E2E_REMOTE_ENGINE ${kind}`);
 }

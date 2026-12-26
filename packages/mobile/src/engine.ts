@@ -90,7 +90,7 @@ export function buildEngine<Platform extends MobilePlatform>(runtime: MobileRunt
     },
     start: (options) => startWorker(runtime, options),
     screenQueries: selectorQueries,
-    files: { reads: [{ member: 'app.install', path: 'argument', build: true }] },
+    files: { reads: [{ member: 'app.install', path: 'argument' }] },
   });
   runtimes.set(engine, runtime);
   return engine;

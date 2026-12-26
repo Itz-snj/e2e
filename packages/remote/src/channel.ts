@@ -23,7 +23,6 @@ export interface FileTransferOptions {
 
 export interface SessionFiles {
   send(path: string, options?: FileTransferOptions): Promise<string>;
-  readonly builds?: boolean;
 }
 
 export const EXTENSION_METHOD_PREFIX = 'extension.';

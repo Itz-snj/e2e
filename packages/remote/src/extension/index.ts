@@ -11,7 +11,6 @@ export interface ExportExtensionInput {
   readonly channel: SessionChannel;
   readonly files: SessionFiles;
   readonly signal: AbortSignal;
-  readonly allowUploads?: boolean;
 }
 
 export interface ImportExtensionInput {
@@ -25,7 +24,7 @@ export interface ImportExtensionInput {
 export async function exportExtension(input: ExportExtensionInput): Promise<JsonValue | undefined> {
   orderOf(input.channel);
   if (input.handle.extend === undefined) return undefined;
-  const extension = new HostExtension(input.engine, input.handle, input.channel, input.files, input.allowUploads === true);
+  const extension = new HostExtension(input.engine, input.handle, input.channel, input.files);
   extension.listen(input.channel);
   hosted.set(input.channel, extension);
   return extension.open(input.signal);

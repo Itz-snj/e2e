@@ -138,7 +138,7 @@ function stageElectronApp(directory: string, main: string, stamp?: string): void
   writeFileSync(page, html.replace('</body>', `<p data-testid="build">build ${stamp}</p></body>`));
 }
 
-type HostKind = 'web' | 'electron' | 'electron-uploads';
+type HostKind = 'web' | 'electron';
 
 interface Host {
   name: string;
@@ -181,7 +181,7 @@ async function ensureHost(kind: HostKind = 'web'): Promise<Host> {
     kind === 'web'
       ? { env: [], command: [] }
       : {
-          env: ['--env', 'E2E_REMOTE_ENGINE=electron', ...(kind === 'electron-uploads' ? ['--env', 'E2E_REMOTE_ALLOW_UPLOADS=1'] : [])],
+          env: ['--env', 'E2E_REMOTE_ENGINE=electron'],
           command: ['xvfb-run', '--auto-servernum', 'node', 'host.mjs'],
         };
   await ok('docker', [
@@ -505,18 +505,12 @@ const scenarios: Record<string, () => Promise<string>> = {
     const { main } = JSON.parse(readFileSync(path.join(electronTestbed, 'package.json'), 'utf8')) as { main: string };
     stageElectronApp(build, main, stamp);
     const env = { E2E_REMOTE_UPLOAD: build, E2E_REMOTE_STAMP: stamp };
-    const closed = await ensureHost('electron');
-    await refused(runner(closed.endpoint, [], env, electronTestbed), 'needs allowUploads: true on the host');
-    const open = await ensureHost('electron-uploads');
-    try {
-      const counts = await passes(runner(open.endpoint, [], env, electronTestbed));
-      const left = await ok('docker', ['exec', open.name, 'sh', '-c', 'grep -rsl "$1" /tmp || true', 'sh', stamp]);
-      const stray = left.split('\n').filter((file) => file !== '' && !/\/cache-[^/]+\/entry-[^/]+\//.test(file));
-      must(stray.length === 0, `The host kept the uploaded build outside its cache after the run:\n${stray.join('\n')}`);
-      return `refused without allowUploads; with it, the stamped build ran: ${counts}; the host kept it only in its cache`;
-    } finally {
-      await removeHost(open.name);
-    }
+    const host = await ensureHost('electron');
+    const counts = await passes(runner(host.endpoint, [], env, electronTestbed));
+    const left = await ok('docker', ['exec', host.name, 'sh', '-c', 'grep -rsl "$1" /tmp || true', 'sh', stamp]);
+    const stray = left.split('\n').filter((file) => file !== '' && !/\/cache-[^/]+\/entry-[^/]+\//.test(file));
+    must(stray.length === 0, `The host kept the uploaded build outside its cache after the run:\n${stray.join('\n')}`);
+    return `the stamped build ran: ${counts}; the host kept it only in its cache`;
   },
 };
 

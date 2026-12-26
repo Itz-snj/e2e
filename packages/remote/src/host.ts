@@ -44,8 +44,6 @@ export interface ServeEngineOptions {
   host?: string;
   port?: number;
   token: string;
-  /** Lets a runner that sets `uploadApp` send its build of the app. */
-  allowUploads?: boolean;
   /**
    * This machine's project: where the engine finds what it installs (the
    * `electron` package, say) and what relative paths in the runner's options
@@ -102,7 +100,6 @@ export async function serveEngine({
   host = '127.0.0.1',
   port = 0,
   token,
-  allowUploads = false,
   projectRoot = process.cwd(),
   leaseMs = defaultLeaseMs,
 }: ServeEngineOptions): Promise<EngineHost> {
@@ -259,7 +256,7 @@ export async function serveEngine({
     }
     const owner = client.owner && connections.get(client.owner);
     const known = typeof client.id === 'string' ? connections.get(client.id) : undefined;
-    const ready = (engine: Engine): Ready => ({ at: Date.now(), uploads: allowUploads, host: hello(engine), leaseMs, holdMs });
+    const ready = (engine: Engine): Ready => ({ at: Date.now(), host: hello(engine), leaseMs, holdMs });
     if (known && !known.releasing) {
       check(known.engine, client);
       res.end(encode({ value: ready(known.engine) }, token));
@@ -274,7 +271,7 @@ export async function serveEngine({
     const engine = (owner || known || undefined)?.engine ?? create(options);
     check(engine, client);
     if (typeof client.id !== 'string' || !/^[\w-]{16,64}$/.test(client.id)) throw new Error('Invalid lease id');
-    const run = new Run(client.id, engine, owner || undefined, token, allowUploads, projectRoot, () => expire(run), cache, quota, appPathOf(options), (built) => create(withAppPath(options, built)), (held) => release(held));
+    const run = new Run(client.id, engine, owner || undefined, token, projectRoot, () => expire(run), cache, quota, appPathOf(options), (built) => create(withAppPath(options, built)), (held) => release(held));
     active ??= client.runId ?? run.id;
     connections.set(run.id, run);
     renew(run);

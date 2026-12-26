@@ -2,7 +2,7 @@
 import { EngineError, waitDeadline, type Engine, type EngineCall, type EngineExtension, type EngineSessionHandle, type EngineStepBudget, type EngineStepFactory, type EngineStepOptions, type JsonValue, type ScreenScope } from '@e2e-dev/core/engine';
 import type { SessionChannel, SessionFiles } from '../channel.ts';
 import { defineField, isPlainObject, METHOD, Peer, readCall, requiredNumber, type Tag, type Wire } from './codec.ts';
-import { fileReads, fileWrites, namedPath, refusedBuild, sendResult, type FileRead } from './files.ts';
+import { fileWrites, sendResult } from './files.ts';
 import { orderOf, type Order } from './order.ts';
 import { encodeTools } from './tools.ts';
 
@@ -84,7 +84,6 @@ export class HostExtension {
   private lastState: string | undefined;
   private revision = 0;
   private readonly writes: ReadonlySet<string>;
-  private readonly builds: ReadonlyMap<string, FileRead>;
   private readonly places = new WeakMap<object, Set<string>>();
 
   constructor(
@@ -92,18 +91,15 @@ export class HostExtension {
     private readonly handle: EngineSessionHandle,
     channel: SessionChannel,
     private readonly files: SessionFiles,
-    private readonly allowUploads: boolean,
   ) {
     this.order = orderOf(channel);
     this.writes = fileWrites(engine);
-    this.builds = new Map([...fileReads(engine)].filter(([, read]) => read.build));
     this.peer = new Peer({
       channel,
       unsupported: (message) => new EngineError('UNSUPPORTED_CAPABILITY', message, { retryable: false }),
       encodeHook: (value, name) => this.encodeHook(value, name),
       replyState: () => this.changedState(),
       readsSource: true,
-      admit: (target, args) => this.admit(target, args),
       linesCallbacks: true,
       order: this.order,
       resolveRef: (ref) => this.resolveHook(hookRef(ref)),
@@ -162,7 +158,6 @@ export class HostExtension {
           const places = this.placesOf(target);
           const run = (): Promise<unknown> => {
             const taken = incoming.take({ owner });
-            this.admit(target, taken);
             return sendResult(this.files, places.some((place) => this.writes.has(place)), record.run(engineCall, ...taken), controller.signal);
           };
           return this.peer.reply(`${name} result`, run, { binding, signal: controller.signal, started, owner, patience });
@@ -199,14 +194,6 @@ export class HostExtension {
       await this.peer.channel.request(METHOD.state, state, { signal });
     } catch {
       this.lastState = undefined;
-    }
-  }
-
-  private admit(target: object, args: readonly unknown[]): void {
-    if (this.allowUploads) return;
-    for (const place of this.placesOf(target)) {
-      const read = this.builds.get(place);
-      if (read !== undefined && namedPath(read, args) !== undefined) throw refusedBuild(place);
     }
   }
 

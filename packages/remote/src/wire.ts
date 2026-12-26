@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
-export const protocol = 9;
+export const protocol = 10;
 export const defaultLeaseMs = 30_000;
 export const maxHoldMs = 5000;
 export const openMs = 8000;
@@ -233,7 +233,6 @@ export interface Batch {
 
 export interface Ready {
   at: number;
-  uploads: boolean;
   host: Hello;
   leaseMs: number;
   holdMs: number;

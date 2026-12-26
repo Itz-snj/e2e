@@ -154,17 +154,16 @@ export interface EngineDefinition<Resource, Platform extends string, Options ext
    * directory named in their first argument, and each says where: `path:
    * 'argument'` when the argument is the path itself, `path: 'property'`
    * when it is an object whose `path` names it, so a string there means
-   * something else, such as source code. `build: true` marks a read of an
-   * app build to install, which a host may refuse to take from another
-   * machine. `writes` are steps that resolve to an object with the `path` of
-   * a file they wrote, or to a list of them. A member is named as a test
+   * something else, such as source code. `writes` are steps that resolve to
+   * an object with the `path` of a file they wrote, or to a list of them. A
+   * member is named as a test
    * reaches it, such as `context.addInitScript`. One on a value handed to a
    * callback the test passed is named through the call:
    * `context.route(argument 2)(argument 1).fulfill` is `fulfill` on the
    * first argument of the function passed second to `context.route`.
    */
   readonly files?: {
-    readonly reads?: readonly { readonly member: string; readonly path: 'argument' | 'property'; readonly build?: boolean }[];
+    readonly reads?: readonly { readonly member: string; readonly path: 'argument' | 'property' }[];
     readonly writes?: readonly string[];
   };
 }

@@ -3,7 +3,7 @@ import { request as secureRequest } from 'node:https';
 import { request, type IncomingMessage } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { callAborted, ConfigurationError, EngineError, raceAbort } from '@e2e-dev/core/engine';
+import { callAborted, EngineError, raceAbort } from '@e2e-dev/core/engine';
 import type {
   Engine,
   EngineDisposeOptions,
@@ -406,7 +406,6 @@ export class Client {
   private readonly ahead = new Map<string, NonNullable<Ahead['info']>>();
   private readonly activity = new Map<string, { open: number; seen: number }>();
   private readonly callbacks = this.channel('');
-  private uploads = false;
   private leaseMs = defaultLeaseMs;
   private holdMs = maxHoldMs;
   private after = 0;
@@ -547,7 +546,6 @@ export class Client {
     });
     check(this.engine, ready.host, true);
     this.sync(ready.at);
-    this.uploads = ready.uploads;
     this.leaseMs = ready.leaseMs;
     this.holdMs = ready.holdMs;
     this.link.retryMs = this.retryMs;
@@ -960,9 +958,6 @@ export class Client {
 
   private async upload({ projectRoot, signal }: EngineProvisionOptions | EngineStartOptions<unknown>) {
     if (this.build === undefined) return;
-    if (!this.uploads) {
-      throw new ConfigurationError('INVALID_CONFIG', 'remote({ uploadApp: true }) needs allowUploads: true on the host');
-    }
     const name = buildPath(this.build) as string;
     const file = resolvePath(projectRoot, this.build);
     const leaf = name.split('/').at(-1) as string;
@@ -1059,7 +1054,6 @@ export class Client {
         if (!path) throw new Error('Missing staged path');
         return path;
       }),
-      builds: this.uploads,
     };
     this.events.set(session, input);
     const path = '/session/' + session;

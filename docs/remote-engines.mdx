@@ -103,7 +103,6 @@ place that throws an error naming the value, such as `services.api.reset`.
 | `token`        | required      | The bearer token a runner must send. At least 16 characters of printable ASCII, no spaces. |
 | `host`         | `'127.0.0.1'` | The address to listen on. |
 | `port`         | `0`           | The port to listen on. `0` picks a free one; read it from `endpoint`. |
-| `allowUploads` | `false`       | Accept an app build from a runner that sets `uploadApp`. See [Files and builds](#files-and-builds). |
 | `projectRoot`  | working directory | The host's project: where the engine finds what it installs, such as the `electron` package, and what relative paths resolve against. |
 | `leaseMs`      | `30000`       | How long a runner can stay silent before the host frees its run, in milliseconds. At least `1000`. See [One run at a time](#one-run-at-a-time). |
 
@@ -290,8 +289,8 @@ absolute path such as `/Applications/Notes.app`, or one relative to the
 host's `projectRoot`. An Electron target with `app: { appPath: '.' }` starts
 the project the host runs in.
 
-To test a build that is on the runner instead, set `uploadApp` there and
-`allowUploads` on the host. The runner sends the build at `app.appPath` when
+To test a build that is on the runner instead, set `uploadApp` there. The
+runner sends the build at `app.appPath` when
 the run starts, and the host's engine is given the path of its copy:
 
 ```ts title="e2e.config.ts"
@@ -304,16 +303,12 @@ engine: remote({
 }),
 ```
 
-```ts title="host.ts"
-await serveEngine({ engine: mobile, token, allowUploads: true });
-```
+A member that installs a build, such as the mobile engine's
+[`app.install()`](/reference/mobile#install), sends the build the same way.
 
-A member an engine lists as installing a build, such as the mobile engine's
-[`app.install()`](/reference/mobile#install), needs `allowUploads` too, and
-fails with `POLICY_DENIED` without it.
-
-The host installs and runs what it is sent, so turn `allowUploads` on only
-for runners you'd let run code on the host. A host accepts up to 8 GiB of
+The host installs and runs what a runner sends, so give the token only to
+runners you'd let run code on the host, and host on a sandbox or a machine
+kept for this. A host accepts up to 8 GiB of
 builds and files per run, across all of its targets. With `uploadApp`,
 `e2e doctor` checks that the build is on the runner, and the host checks its
 engine without the build. An engine that can't be created without its app

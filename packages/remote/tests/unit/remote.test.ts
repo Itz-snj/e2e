@@ -67,7 +67,7 @@ afterEach(async () => {
 async function setup(
   launch: (options: EngineLaunchOptions) => EngineSessionHandle = () => ({ dispose: async () => {} }),
   extra: Partial<Engine> = {},
-  allowUploads = false,
+  uploadApp = false,
   leaseMs?: number,
   factory?: (options: unknown) => Engine,
 ) {
@@ -90,9 +90,9 @@ async function setup(
     hostOptions.push(options);
     return factory ? factory(options) : engine;
   };
-  const host = await serveEngine({ engine: hosted, token, allowUploads, ...(leaseMs && { leaseMs }) });
+  const host = await serveEngine({ engine: hosted, token, ...(leaseMs && { leaseMs }) });
   hosts.push(host);
-  const options = { engine: () => engine, token, endpoint: host.endpoint, uploadApp: allowUploads };
+  const options = { engine: () => engine, token, endpoint: host.endpoint, uploadApp };
   const client = remote(options);
   return {
     host,
@@ -142,7 +142,7 @@ it('authenticates before negotiation and refuses doctor and other runs during a 
     body: JSON.stringify({ protocol: 99, name: 'scripted', version: '1.2.3', platform: 'test' }),
   });
   expect(response.status).toBe(400);
-  expect(await response.text()).toContain('host 9, runner 99');
+  expect(await response.text()).toContain('host 10, runner 99');
   await expect(remote({ ...options, engine: () => ({ ...options.engine(), platform: 'other' }) }).start!(input)).rejects.toThrow(
     'Remote platform mismatch (host test, runner other). Set the platform',
   );
@@ -163,10 +163,10 @@ it('authenticates before negotiation and refuses doctor and other runs during a 
       req.on('error', reject).end();
     });
   const versions = { remoteVersion: expect.any(String), coreVersion: expect.any(String), engine: { name: 'scripted', version: '1.2.3' } };
-  expect(await health()).toEqual({ status: 200, body: { busy: false, protocol: 9, ...versions } });
+  expect(await health()).toEqual({ status: 200, body: { busy: false, protocol: 10, ...versions } });
   expect((await health('rebound.example:4310')).status).toBe(403);
   const runtime = await start();
-  expect(await health('localhost:4310')).toEqual({ status: 200, body: { busy: true, protocol: 9, ...versions } });
+  expect(await health('localhost:4310')).toEqual({ status: 200, body: { busy: true, protocol: 10, ...versions } });
   expect(await client.doctor!(input)).toMatchObject([{ id: 'remote', status: 'fail', message: expect.stringContaining('busy') }]);
   await expect(stranger(async () => remote(options).start!(input))).rejects.toThrow('busy');
   await (await remote(options).start!(input)).dispose({ signal });
@@ -919,7 +919,6 @@ it('keeps opaque reservations until provision disposal and an uploaded app bundl
         return { launch: async () => ({ dispose: async () => {} }), dispose: async () => {} };
       },
     });
-    await expect(remote({ ...closedHost.options, uploadApp: true, options: { app } }).start!(settings)).rejects.toThrow('allowUploads');
     await (await remote({ ...closedHost.options, options: { app } }).start!(settings)).dispose({ signal });
     expect(named).toBe('build/Test.app');
     const { options: uploading, host } = await setup(
@@ -1013,12 +1012,10 @@ it('sends a build or a file the host has received only once, and again when its 
   }
 });
 
-it('keeps one copy of a file two sessions send at once, and refuses a cached build where uploads are off', async () => {
+it('keeps one copy of a file two sessions send at once', async () => {
   const { options } = await setup();
-  const asked: IncomingHttpHeaders[] = [];
   let bodies = 0;
-  const endpoint = await proxied(options.endpoint, (path, _, headers) => {
-    if (path.startsWith('/have/files/')) asked.push(headers);
+  const endpoint = await proxied(options.endpoint, (path) => {
     if (path.startsWith('/files/')) bodies += 1;
     return undefined;
   });
@@ -1036,18 +1033,6 @@ it('keeps one copy of a file two sessions send at once, and refuses a cached bui
     expect(bodies).toBe(2);
     expect(second).toBe(first);
     expect(await readdir(dirname(dirname(first!)))).toEqual([basename(dirname(first!))]);
-    const refused = await fetch(options.endpoint + '/have/upload', {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + token,
-        'x-run': String(asked[0]!['x-run']),
-        'x-e2e-digest': String(asked[0]!['x-e2e-digest']),
-        'x-e2e-build': 'shared.bin',
-      },
-      body: '{}',
-    });
-    expect(refused.status).toBe(400);
-    expect(await refused.text()).toContain('Upload refused');
     await runtime.dispose({ signal });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1081,7 +1066,7 @@ it('reclaims a vanished runner and rejects archive traversal', async () => {
   await fetch(host.endpoint + '/run', {
     method: 'POST',
     headers,
-    body: JSON.stringify({ protocol: 9, name: 'scripted', version: '1.2.3', platform: 'test', id: run, options: { o: { app: { o: { appPath: 'C:\\repo\\build' } } } } }),
+    body: JSON.stringify({ protocol: 10, name: 'scripted', version: '1.2.3', platform: 'test', id: run, options: { o: { app: { o: { appPath: 'C:\\repo\\build' } } } } }),
   });
   const post = (path: string, body: unknown) =>
     fetch(host.endpoint + path, { method: 'POST', headers: { ...headers, 'x-run': run }, body: JSON.stringify(body) });
@@ -1161,7 +1146,7 @@ it('keeps the lease of a runner whose poll was cut for the whole term', async ()
       body: JSON.stringify(body),
       ...(abort && { signal: abort }),
     });
-  await post('/run', { protocol: 9, name: 'scripted', version: '1.2.3', platform: 'test', id: run });
+  await post('/run', { protocol: 10, name: 'scripted', version: '1.2.3', platform: 'test', id: run });
   expect((await post('/start', { id: 'r', options: { headed: false } })).status).toBe(200);
   const cut = new AbortController();
   const poll = post('/poll', {}, cut.signal).catch(() => {});
@@ -1529,7 +1514,7 @@ it('creates the hosted engine from the options the runner config gave the factor
     fetch(options.endpoint + '/run', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + token },
-      body: JSON.stringify({ protocol: 9, name: 'scripted', version: '1.2.3', platform: 'test', id, options: { o: { locale: { z: 1 } } } }),
+      body: JSON.stringify({ protocol: 10, name: 'scripted', version: '1.2.3', platform: 'test', id, options: { o: { locale: { z: 1 } } } }),
     });
   const before = engines;
   expect((await open('second-runner-lease')).status).toBe(409);

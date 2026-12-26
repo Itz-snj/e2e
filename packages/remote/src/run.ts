@@ -99,7 +99,6 @@ export class Run {
     public engine: Engine,
     readonly owner: Run | undefined,
     private readonly token: string,
-    private readonly uploads: boolean,
     private readonly projectRoot: string,
     private readonly overflow: () => void,
     private readonly cache: Cache,
@@ -336,8 +335,8 @@ export class Run {
 
   private admit() {
     this.lifetime.signal.throwIfAborted();
-    if (this.owner || !this.uploads || this.extraction || this.build) {
-      throw new Error('Upload refused. Check allowUploads');
+    if (this.owner || this.extraction || this.build) {
+      throw new Error('Upload refused');
     }
   }
 
@@ -537,7 +536,7 @@ export class Run {
             this.blobs.delete(reference);
           }
         });
-        const extension = await exportExtension({ engine: this.engine, handle, channel: peer, files, signal, allowUploads: this.uploads });
+        const extension = await exportExtension({ engine: this.engine, handle, channel: peer, files, signal });
         return {
           manifest,
           ...(extension !== undefined && { extension }),
