@@ -133,7 +133,8 @@ async function* entries(file: string, name: string, signal: AbortSignal): AsyncG
     yield JSON.stringify({ name, mtime: info.mtimeMs, size: info.size, mode: info.mode & 0o777 }) + '\n';
     for await (const chunk of createReadStream(file, { signal })) yield chunk as Buffer;
   } else if (info.isSymbolicLink()) {
-    yield JSON.stringify({ name, link: await readlink(file) }) + '\n';
+    const link = await readlink(file);
+    yield JSON.stringify({ name, link: sep === '\\' ? link.replaceAll('\\', '/') : link }) + '\n';
   } else {
     throw new Error('Unsupported upload entry');
   }
