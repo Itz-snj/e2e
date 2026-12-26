@@ -477,7 +477,7 @@ export class Run {
         if (this.owner || this.provisioned) throw new Error('Already provisioned');
         const result = (await this.engine.provision?.({ ...(input as EngineProvisionOptions), ...common })) ?? {};
         if (this.lifetime.signal.aborted) {
-          await result.dispose?.({ signal: AbortSignal.timeout(5000) });
+          await this.tearDown(async () => result.dispose?.({ signal: AbortSignal.timeout(5000) }));
           signal.throwIfAborted();
         }
         this.provisioned = result;
@@ -503,7 +503,7 @@ export class Run {
         async dispose() {},
       };
       if (this.lifetime.signal.aborted) {
-        await instance.dispose({ signal: AbortSignal.timeout(5000) });
+        await this.tearDown(async () => instance.dispose({ signal: AbortSignal.timeout(5000) }));
         signal.throwIfAborted();
       }
       const key = randomUUID();
@@ -546,7 +546,7 @@ export class Run {
       } catch (error) {
         this.sessions.delete(id);
         peer.close();
-        await handle.dispose({ signal: AbortSignal.timeout(5000) });
+        await this.tearDown(async () => handle.dispose({ signal: AbortSignal.timeout(5000) }));
         throw error;
       }
     }
