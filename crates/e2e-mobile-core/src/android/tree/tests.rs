@@ -145,7 +145,8 @@ fn a_control_named_by_its_content_keeps_it_among_the_interactive_nodes() {
         ..node(1, bits::CLICKABLE, ROW)
     };
     let tab = Node { role_description: Some("Tab".into()), ..view(1, bits::SELECTED) };
-    let controls = vec![button(None), view(2, 0), text(3, "Save"), tab, text(2, "Home")];
+    let hidden = Node { bits: bits::ENABLED, ..view(2, 0) };
+    let controls = vec![button(None), view(2, 0), text(3, "Save"), tab, text(2, "Home"), hidden, text(3, "Draft")];
     let others = vec![button(Some("Close")), text(2, "x"), view(1, bits::CLICKABLE), text(2, "Card")];
     let nodes = [vec![view(0, bits::SCROLLABLE)], controls, others].concat();
     let labels = |interactive_only| {
@@ -154,7 +155,7 @@ fn a_control_named_by_its_content_keeps_it_among_the_interactive_nodes() {
     };
     let (full, interactive) = (labels(false), labels(true));
     assert_eq!(interactive[..6], full[..6]);
-    assert_eq!(interactive[6..], [full[6].clone(), full[8].clone()], "a control with a name, and a view with no role");
+    assert_eq!(interactive[6..], [full[8].clone(), full[10].clone()], "no hidden part of a control, a control with a name, and a view with no role");
 }
 
 #[test]

@@ -388,7 +388,7 @@ fn is_named_by_content(node: &RawNode) -> bool {
         && (!is_empty(&node.role_description) || CONTROLS.iter().any(|control| node.role.ends_with(control)))
 }
 
-/// Keeps what a user can act on, each under the nearest ancestor that was kept, and all that is in a control named by it.
+/// Keeps what a user can act on, each under the nearest ancestor that was kept, and what is shown in a control named by it.
 fn interactive(nodes: Vec<RawNode>, tree: &Tree) -> Vec<RawNode> {
     let acts = bits::CLICKABLE | bits::LONG_CLICKABLE | bits::EDITABLE | bits::CHECKABLE | bits::SCROLLABLE | bits::FOCUSABLE | bits::SELECTED;
     let sources = back_to_front(tree).into_iter().flat_map(|window| &window.nodes);
@@ -397,12 +397,15 @@ fn interactive(nodes: Vec<RawNode>, tree: &Tree) -> Vec<RawNode> {
     let mut path: Vec<(u32, u32)> = Vec::new();
     // The depth of the control whose content is kept.
     let mut named: Option<u32> = None;
+    // The depth of a hidden part of that control, which gives nothing to the name.
+    let mut hidden: Option<u32> = None;
     for (mut node, source) in nodes.into_iter().zip(sources) {
         named = named.filter(|depth| *depth < node.depth);
+        hidden = hidden.filter(|depth| *depth < node.depth).or_else(|| (named.is_some() && node.invisible).then_some(node.depth));
         while path.last().is_some_and(|(depth, _)| *depth >= node.depth) {
             path.pop();
         }
-        if named.is_none() && !source.has(acts) && source.actions.is_empty() {
+        if (named.is_none() || hidden.is_some()) && !source.has(acts) && source.actions.is_empty() {
             continue;
         }
         if named.is_none() && is_named_by_content(&node) {
