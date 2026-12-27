@@ -497,7 +497,7 @@ export function grammarTools(
             attempt: id === undefined ? `press ${key}` : `press ${key} on #${id}`,
           },
           () => pressing(key, id, count ?? 1),
-          { expectChange: !movesFocusOnly(key) },
+          { expectChange: !movesFocusOnly(key), reportFocus: true },
         );
       },
     });

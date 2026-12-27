@@ -127,6 +127,13 @@ const FLOWS: readonly Flow[] = [
       calls === 0 ? [{ toolName: 'press', input: { target: nodeIdFor(call.prompt, /checkbox "Agree to terms"/), key: 'Tab', times: 2 } }] : undefined,
   },
   {
+    title: 'tabs between two buttons and reads where the focus went',
+    instruction: 'move the focus on from the double-tap button',
+    check: `await expect(screen.getByRole('heading', { name: 'Gestures' })).toBeVisible();`,
+    script: (calls, call) =>
+      calls === 0 ? [{ toolName: 'press', input: { target: nodeIdFor(call.prompt, /button "Tap me twice"/), key: 'Tab' } }] : undefined,
+  },
+  {
     title: 'opens a page and comes back',
     liveOnly: true,
     instruction: 'open the about page and come back',
@@ -269,6 +276,10 @@ describe('agent.act grammar verbs', () => {
     expect(second!.lastToolResult).toMatch(/changed #\S+ status "Gesture state" text="agreed: true"/);
     expect(third!.lastToolResult).toContain('No listed node changed');
     expect(third!.lastToolResult).not.toContain('had no visible effect');
+  });
+
+  it('says where a key press moved the focus when nothing else changed', () => {
+    expect(turnsOf('move the focus on from the double-tap button')[1]!.lastToolResult).toMatch(/The focus moved (from #\S+ )?to #\S+\. No other listed node changed/);
   });
 
   it('records a check whose radio the pick replaced: the click landed', () => {
