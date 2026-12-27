@@ -279,7 +279,9 @@ describe('agent.act grammar verbs', () => {
   });
 
   it('says where a key press moved the focus when nothing else changed', () => {
-    expect(turnsOf('move the focus on from the double-tap button')[1]!.lastToolResult).toMatch(/The focus moved (from #\S+ )?to #\S+\. No other listed node changed/);
+    const [before, after] = turnsOf('move the focus on from the double-tap button');
+    const next = nodeIdFor(before!.prompt, /checkbox "Agree to terms"/);
+    expect(after!.lastToolResult).toContain(`to #${next}. No other listed node changed`);
   });
 
   it('records a check whose radio the pick replaced: the click landed', () => {

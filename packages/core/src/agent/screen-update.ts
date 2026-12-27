@@ -33,6 +33,7 @@ export interface ScreenUpdateOptions {
   readonly expectChange?: boolean | undefined;
   readonly keyboardNote?: boolean | undefined;
   readonly reportFocus?: boolean | undefined;
+  readonly focusTarget?: string | undefined;
 }
 
 export interface ShownScreenshot {
@@ -161,7 +162,7 @@ export class ScreenPresenter {
     const diff = diffScreens(previous, next);
     const changes = diff.length;
     const moved = changes === 0 && located;
-    const focus = options.reportFocus === true && changes === 0 ? focusMove(previous, next) : undefined;
+    const focus = options.reportFocus === true && changes === 0 ? focusMove(previous, next, options.focusTarget) : undefined;
     const expectChange = options.expectChange === true && tabs === undefined && !moved;
     if (tabs !== undefined) lead = `${lead}${tabs.note} `;
     if (moved) lead = `${lead}${LOCATION_CHANGED}${next.path ?? 'none'}. `;
@@ -349,8 +350,8 @@ interface FocusMove {
   readonly to: string;
 }
 
-function focusMove(previous: ShownScreen, next: ShownScreen): FocusMove | undefined {
-  if (next.focused === undefined || next.focused === previous.focused) return undefined;
+function focusMove(previous: ShownScreen, next: ShownScreen, target: string | undefined): FocusMove | undefined {
+  if (next.focused === undefined || next.focused === previous.focused || next.focused === target) return undefined;
   return { from: previous.focused, to: next.focused };
 }
 
