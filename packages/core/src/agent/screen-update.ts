@@ -351,7 +351,7 @@ interface FocusMove {
 }
 
 function focusMove(previous: ShownScreen, next: ShownScreen, target: string | undefined): FocusMove | undefined {
-  if (next.focused === undefined || next.focused === previous.focused || next.focused === target) return undefined;
+  if (next.focused === undefined || next.focused === previous.focused || next.focused === target?.replace(/^#/u, '')) return undefined;
   return { from: previous.focused, to: next.focused };
 }
 
