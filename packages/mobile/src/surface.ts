@@ -2435,7 +2435,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
   }
 
   private localIos(): boolean {
-    return this.options.platform === 'ios' && this.device?.client?.leaseProvider === undefined;
+    return this.options.platform === 'ios' && this.device?.leaseId === undefined;
   }
 
   private softKey(key: string): SoftKey {

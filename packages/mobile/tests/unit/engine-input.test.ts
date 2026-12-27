@@ -166,10 +166,13 @@ describe('input freshness', () => {
     expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
   });
 
-  it('sends Enter through the keyboard command on an iOS device a provider leases', async () => {
+  it.each([
+    ['tagged', { leaseId: 'lease-1', client: { leaseProvider: 'revyl' } }],
+    ['daemon-only', { leaseId: 'lease-1', daemon: { baseUrl: 'https://daemon.example' } }],
+  ])('sends Enter through the keyboard command on an iOS device a %s lease provides', async (_label, binding) => {
     const h = harness();
     await openHandle(h, {
-      resource: { binding: { client: { leaseProvider: 'revyl' } }, runId: 'run-1', targetName: 'ios', session: 'leased' },
+      resource: { binding, runId: 'run-1', targetName: 'ios', session: 'leased' },
     });
     await h.handle.keyboard!.press({ key: 'Enter' }, operation());
     expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
