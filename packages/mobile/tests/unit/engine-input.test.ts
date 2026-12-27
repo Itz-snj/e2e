@@ -156,6 +156,25 @@ describe('input freshness', () => {
     expect(h.fake.lastArgs('interactions.fill')).toEqual({ ref: name === 'Password' ? '@e8' : '@e7', text: value });
   });
 
+  it('falls back to the keyboard command for Enter when the runner finds no focused text input', async () => {
+    const h = harness();
+    await openHandle(h);
+    h.fake.respond('interactions.type', () => {
+      throw new AppError('COMMAND_FAILED', 'No focused text input was available for typing', { runnerErrorCode: 'TEXT_INPUT_NOT_FOCUSED' });
+    });
+    await h.handle.keyboard!.press({ key: 'Enter' }, operation());
+    expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
+  });
+
+  it('sends Enter through the keyboard command on an iOS device a provider leases', async () => {
+    const h = harness();
+    await openHandle(h, {
+      resource: { binding: { client: { leaseProvider: 'revyl' } }, runId: 'run-1', targetName: 'ios', session: 'leased' },
+    });
+    await h.handle.keyboard!.press({ key: 'Enter' }, operation());
+    expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
+  });
+
   it.each(['browserstack', 'testmu', 'revyl'])('leaves the pace to %s on iOS', async (leaseProvider) => {
     const h = harness({ transition: 0 });
     await openHandle(h, {

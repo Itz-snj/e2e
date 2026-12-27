@@ -218,6 +218,10 @@ export function isUnreadableCapture(error: unknown): boolean {
 
 const UNREADABLE_CAPTURE_REASONS: ReadonlySet<unknown> = new Set(['empty-helper-output', 'system-window-only', 'content-poor-app-window']);
 
+export function isTextInputNotFocused(cause: unknown): boolean {
+  return details(cause).runnerErrorCode === 'TEXT_INPUT_NOT_FOCUSED';
+}
+
 export function isAppNotRunning(error: unknown): boolean {
   return error instanceof Error && details(error.cause).runnerErrorCode === 'APP_NOT_RUNNING';
 }

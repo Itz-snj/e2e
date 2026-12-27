@@ -2434,6 +2434,10 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     return region;
   }
 
+  private localIos(): boolean {
+    return this.options.platform === 'ios' && this.device?.client?.leaseProvider === undefined;
+  }
+
   private softKey(key: string): SoftKey {
     const sent = softKey(key);
     const provider = this.device?.client?.leaseProvider;
@@ -2458,7 +2462,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
       }
       await input.press(client, { ...await this.tapTarget(entry, operation, input, 'press'), ...settle });
     }
-    return input.send(() => sendSoftKey(client, sent));
+    return input.send((signal) => sendSoftKey(client, sent, this.localIos(), signal));
   }
 
   private async tapTarget(target: NodeBinding, operation: EngineCall, input: InputBudget, method: TapMethod, control = false): Promise<{ ref: string }> {
@@ -2526,7 +2530,7 @@ export class AgentDeviceSurface<Platform extends MobilePlatform = MobilePlatform
     this.requireApp();
     const sent = this.softKey(key);
     const before = this.latestScreen;
-    await this.command('keyboard.press', (client) => input.send(() => sendSoftKey(client, sent)), operation.signal);
+    await this.command('keyboard.press', (client) => input.send((signal) => sendSoftKey(client, sent, this.localIos(), signal)), operation.signal);
     this.markAction(before);
   }
 
