@@ -180,6 +180,19 @@ const ANDROID_ROLE_MAP: Readonly<Record<string, string>> = {
   'card-view': 'group',
 };
 
+const NAMED_BY_CONTENT: ReadonlySet<string | undefined> = new Set([
+  'button',
+  'checkbox',
+  'combobox',
+  'link',
+  'menuitem',
+  'radio',
+  'switch',
+  'tab',
+]);
+
+const NAMES_NO_OWNER: ReadonlySet<string | undefined> = new Set([...NAMED_BY_CONTENT, ...TEXT_INPUT_ROLES, 'slider', 'spinbutton']);
+
 const ANDROID_TITLE_IDS = [':id/collapsing_toolbar', ':id/action_bar', ':id/toolbar'];
 
 function kindOf(raw: RawNode): string {
@@ -380,6 +393,13 @@ export function projectSnapshot(
   });
 
   const index: ProjectedNode[] = [];
+  const placed = new Map<number, ProjectedNode>();
+  const contentNames = (position: number): string[] =>
+    (children.get(position) ?? []).flatMap((child) => {
+      const { raw: { invisible }, node } = placed.get(child) as ProjectedNode;
+      if (invisible || NAMES_NO_OWNER.has(node.role)) return [];
+      return node.name === undefined ? contentNames(child) : [node.name];
+    });
   const build = (position: number, parent: ProjectedNode | undefined, parentOnKeyboard: boolean): SemanticNode => {
     const source = raw[position] as RawNode;
     const id = options.mintId();
@@ -400,7 +420,6 @@ export function projectSnapshot(
     const blank = editable && !secure && (value === undefined || value === '') && nonEmpty(source.placeholder) === undefined;
     const folded = !android && blank ? foldedPlaceholder(source, kids, raw, children) : undefined;
     const label = folded === undefined ? nonEmpty(source.label) : folded.label;
-    const name = nonEmpty(source.contentDescription) ?? label;
     const placeholder = folded?.placeholder ?? nonEmpty(source.placeholder);
     const attributes = nodeAttributes(source, android, { identifier, placeholder });
     const projected: { node: SemanticNode | undefined; behindKeyboard: boolean } = { node: undefined, behindKeyboard: false };
@@ -418,7 +437,10 @@ export function projectSnapshot(
       },
     };
     index.push(entry);
+    placed.set(position, entry);
     const childNodes = kids.filter((child) => child !== folded?.child).map((child) => build(child, entry, onKeyboard));
+    const namedByContent = android && NAMED_BY_CONTENT.has(role);
+    const name = nonEmpty(source.contentDescription) ?? label ?? (namedByContent ? nonEmpty(contentNames(position).join(', ')) : undefined);
     projected.behindKeyboard = !onKeyboard && !source.focused && isBehind(options.keyboard, rect, viewport, android) && childNodes.every((child) => child.states?.hidden === true);
     const echoedText = echoes.get(position);
     const disabled = !source.enabled || (echoedText !== undefined && !(raw[echoedText] as RawNode).enabled);

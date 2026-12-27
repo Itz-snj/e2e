@@ -138,8 +138,8 @@ fn names_role(nodes: &[Node], at: usize, parent: usize) -> bool {
         && (class.is_some_and(|class| COMPOSE_ROLES.contains(&class)) || class == Some(PLAIN_VIEW) && node.role_description.is_some())
         && nodes.get(at + 1).is_none_or(|next| next.depth <= node.depth)
         && node.has(bits::VISIBLE)
-        && !node.has(acts | bits::EDITABLE | bits::PARTIAL)
-        && [&node.text, &node.description, &node.resource_id].iter().all(|text| text.as_deref().unwrap_or_default().is_empty())
+        && !node.has(acts | bits::PARTIAL | bits::SELECTED | bits::CHECKED | bits::HEADING | bits::EDITABLE)
+        && [&node.text, &node.description, &node.resource_id, &node.state, &node.hint].iter().all(|text| text.as_deref().unwrap_or_default().is_empty())
         && inner.left.max(outer.left) < inner.right.min(outer.right)
         && inner.top.max(outer.top) < inner.bottom.min(outer.bottom)
 }
@@ -379,19 +379,34 @@ fn is_drawn_over(a: usize, b: usize, nodes: &[Node], parents: &[Option<usize>]) 
     nodes[a].drawing_order > nodes[b].drawing_order
 }
 
-/// Keeps what a user can act on, each under the nearest ancestor that was kept.
+/// Whether the engine names a node by what is in it, which are the roles in its `NAMED_BY_CONTENT`.
+fn is_named_by_content(node: &RawNode) -> bool {
+    const CONTROLS: [&str; 8] = ["Button", "CheckBox", "Switch", "SwitchCompat", "SwitchMaterial", "Spinner", "TabView", "BottomNavigationItemView"];
+    let is_empty = |text: &Option<String>| text.as_deref().unwrap_or_default().is_empty();
+    is_empty(&node.label)
+        && is_empty(&node.content_description)
+        && (!is_empty(&node.role_description) || CONTROLS.iter().any(|control| node.role.ends_with(control)))
+}
+
+/// Keeps what a user can act on, each under the nearest ancestor that was kept, and all that is in a control named by it.
 fn interactive(nodes: Vec<RawNode>, tree: &Tree) -> Vec<RawNode> {
-    let acts = bits::CLICKABLE | bits::LONG_CLICKABLE | bits::EDITABLE | bits::CHECKABLE | bits::SCROLLABLE | bits::FOCUSABLE;
+    let acts = bits::CLICKABLE | bits::LONG_CLICKABLE | bits::EDITABLE | bits::CHECKABLE | bits::SCROLLABLE | bits::FOCUSABLE | bits::SELECTED;
     let sources = back_to_front(tree).into_iter().flat_map(|window| &window.nodes);
     let mut kept: Vec<RawNode> = Vec::new();
     // The depths, before and after, of the kept ancestors.
     let mut path: Vec<(u32, u32)> = Vec::new();
+    // The depth of the control whose content is kept.
+    let mut named: Option<u32> = None;
     for (mut node, source) in nodes.into_iter().zip(sources) {
+        named = named.filter(|depth| *depth < node.depth);
         while path.last().is_some_and(|(depth, _)| *depth >= node.depth) {
             path.pop();
         }
-        if !source.has(acts) && source.actions.is_empty() {
+        if named.is_none() && !source.has(acts) && source.actions.is_empty() {
             continue;
+        }
+        if named.is_none() && is_named_by_content(&node) {
+            named = Some(node.depth);
         }
         let depth = path.last().map_or(0, |(_, depth)| depth + 1);
         path.push((node.depth, depth));

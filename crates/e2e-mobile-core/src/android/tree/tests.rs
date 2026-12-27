@@ -135,6 +135,29 @@ fn interactive_nodes_hang_under_the_nearest_one_kept() {
 }
 
 #[test]
+fn a_control_named_by_its_content_keeps_it_among_the_interactive_nodes() {
+    const ROW: [i32; 4] = [0, 0, 1080, 100];
+    let view = |depth, bits| Node { class: Some("android.view.View".into()), ..node(depth, bits, ROW) };
+    let text = |depth, text: &str| Node { text: Some(text.into()), ..node(depth, 0, ROW) };
+    let button = |description: Option<&str>| Node {
+        class: Some("android.widget.Button".into()),
+        description: description.map(Into::into),
+        ..node(1, bits::CLICKABLE, ROW)
+    };
+    let tab = Node { role_description: Some("Tab".into()), ..view(1, bits::SELECTED) };
+    let controls = vec![button(None), view(2, 0), text(3, "Save"), tab, text(2, "Home")];
+    let others = vec![button(Some("Close")), text(2, "x"), view(1, bits::CLICKABLE), text(2, "Card")];
+    let nodes = [vec![view(0, bits::SCROLLABLE)], controls, others].concat();
+    let labels = |interactive_only| {
+        let read = read(&tree(vec![window(APPLICATION, 1, "dev.app", WHOLE, nodes.clone())]), interactive_only);
+        read.nodes.into_iter().map(|node| (node.depth, node.role, node.label)).collect::<Vec<_>>()
+    };
+    let (full, interactive) = (labels(false), labels(true));
+    assert_eq!(interactive[..6], full[..6]);
+    assert_eq!(interactive[6..], [full[6].clone(), full[8].clone()], "a control with a name, and a view with no role");
+}
+
+#[test]
 fn a_tree_with_children_left_out_or_no_answer_is_truncated() {
     let partial = window(APPLICATION, 1, "dev.app", WHOLE, vec![node(0, bits::PARTIAL, [0, 0, 1080, 2400])]);
     assert!(read(&tree(vec![partial]), false).truncated);
@@ -254,6 +277,8 @@ fn a_compose_control_takes_the_class_of_its_role() {
         ("it is hidden", row.clone(), vec![Node { bits: bits::ENABLED, ..role(2, BOX) }]),
         ("it has a text", row.clone(), vec![Node { text: Some("On".into()), ..role(2, BOX) }]),
         ("it has a description", row.clone(), vec![Node { description: Some("On".into()), ..role(2, BOX) }]),
+        ("it has a state", row.clone(), vec![Node { state: Some("40 percent".into()), ..role(2, BOX) }]),
+        ("it is selected", row.clone(), vec![Node { bits: SHOWN | bits::SELECTED, ..role(2, BOX) }]),
         ("it has an id", row.clone(), vec![Node { resource_id: Some("box".into()), ..role(2, BOX) }]),
         ("it has a child", row.clone(), vec![role(2, BOX), text(3)]),
         ("it is beside the container", row.clone(), vec![role(2, [0, 100, 100, 200])]),
