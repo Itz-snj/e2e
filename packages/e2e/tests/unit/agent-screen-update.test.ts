@@ -217,6 +217,10 @@ describe('ScreenPresenter', () => {
     expect(drawn).toContain('The focus moved from #n2 to #n3.');
     expect(drawn).toContain('The screenshot changed too.');
     expect(drawn).not.toContain('a focus ring alone is no effect');
+    const cut = textOf(presenter.present(screen('b7', list(4), { truncated: true }), press));
+    expect(cut).toContain('The focus moved from #n3 to #n4.');
+    expect(cut).toContain('The screen listing is truncated');
+    expect(cut).not.toContain('The ids you have stay valid');
   });
 
   it('reads no effect off the report of an unchanged screen, never off app text in a listing of changes', () => {

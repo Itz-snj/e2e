@@ -357,7 +357,8 @@ function focusMove(previous: ShownScreen, next: ShownScreen): FocusMove | undefi
 function renderFocusMove(move: FocusMove, observation: ExecutorObservation, pixels: PixelEvidence): string {
   const from = move.from === undefined ? '' : ` from #${move.from}`;
   const screenshot = pixels === 'changed' ? ' The screenshot changed too.' : '';
-  return `The focus moved${from} to #${move.to}. No other listed node changed (re-observed as revision ${observation.revision}${describeLocation(observation)}); the ids you have stay valid.${screenshot}`;
+  const assurance = observation.truncated ? TRUNCATED_ASSURANCE : 'The ids you have stay valid.';
+  return `The focus moved${from} to #${move.to}. No other listed node changed (re-observed as revision ${observation.revision}${describeLocation(observation)}). ${assurance}${screenshot}`;
 }
 
 function diffScreens(previous: ShownScreen, next: ShownScreen): string[] {
