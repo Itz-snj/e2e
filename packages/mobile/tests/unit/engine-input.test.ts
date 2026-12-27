@@ -176,6 +176,7 @@ describe('input freshness', () => {
     });
     await h.handle.keyboard!.press({ key: 'Enter' }, operation());
     expect(h.fake.lastArgs('command.keyboard')).toEqual({ action: 'enter' });
+    expect(h.fake.methods()).not.toContain('interactions.type');
   });
 
   it.each(['browserstack', 'testmu', 'revyl'])('leaves the pace to %s on iOS', async (leaseProvider) => {
