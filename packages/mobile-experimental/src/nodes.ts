@@ -1,5 +1,5 @@
 import type { ScrollDirection, SemanticNode, ViewportSize } from '@e2e-dev/core/engine';
-import { centreOf, contains, type ScrollBox } from './support.ts';
+import { centreOf, contains, type Drag, type ScrollBox } from './support.ts';
 import type { Point, RawNode, Rect } from './wire.ts';
 
 export interface ProjectedNode {
@@ -522,7 +522,12 @@ export function isWithin(entry: ProjectedNode, ancestor: ProjectedNode): boolean
   return false;
 }
 
-export function scrollBoxOf(entry: ProjectedNode | undefined): (ScrollBox & { readonly hittable: boolean }) | undefined {
+interface Scroller extends ScrollBox {
+  readonly entry: ProjectedNode;
+  readonly hittable: boolean;
+}
+
+export function scrollBoxOf(entry: ProjectedNode | undefined): Scroller | undefined {
   for (let current = entry; current !== undefined; current = current.parent) {
     const box = current.kind === HORIZONTAL_SCROLL_KIND ? undefined : scrollBox(current);
     if (box !== undefined) return box;
@@ -568,20 +573,42 @@ function scrollsSideways({ kind, raw }: ProjectedNode): boolean {
   return !isAndroidClass(raw.role) || (kind !== 'scroll-view' && !raw.hiddenAbove && !raw.hiddenBelow);
 }
 
-function scrollBox(entry: ProjectedNode): (ScrollBox & { readonly hittable: boolean }) | undefined {
+function scrollBox(entry: ProjectedNode): Scroller | undefined {
   const rect = entry.node.rect;
   const scrolls = SCROLL_KINDS.has(entry.kind) || entry.raw.scrollable;
   if (!scrolls || entry.node.states?.hidden === true) return undefined;
   if (rect === undefined || rect.width <= 0 || rect.height <= 0) return undefined;
-  return { ...rect, hiddenAbove: entry.raw.hiddenAbove, hiddenBelow: entry.raw.hiddenBelow, hittable: entry.raw.hittable };
+  return { ...rect, hiddenAbove: entry.raw.hiddenAbove, hiddenBelow: entry.raw.hiddenBelow, entry, hittable: entry.raw.hittable };
 }
 
-export function scrollBoxAt(index: readonly ProjectedNode[], point: Point, direction: ScrollDirection): ScrollBox | undefined {
+export function scrollBoxAt(index: readonly ProjectedNode[], point: Point, direction: ScrollDirection): Scroller | undefined {
   const vertical = direction === 'up' || direction === 'down';
-  let found: ScrollBox | undefined;
+  let found: Scroller | undefined;
   for (const entry of index) {
     const box = vertical && entry.kind === HORIZONTAL_SCROLL_KIND ? undefined : scrollBox(entry);
-    if (box !== undefined && contains(box, point) && (found === undefined || box.width * box.height < found.width * found.height)) found = box;
+    if (box !== undefined && contains(box, point) && (found === undefined || box.width * box.height <= found.width * found.height)) found = box;
   }
   return found;
+}
+
+const BAR_KINDS: ReadonlySet<string> = new Set(['navigation-bar', 'toolbar', 'tab-bar']);
+const DRAG_CLEARANCE = 8;
+
+export function startClear(drag: Drag, region: Rect, scroller: ProjectedNode, index: readonly ProjectedNode[]): Drag {
+  if (drag.dy === 0) return drag;
+  const start = index.indexOf(scroller);
+  if (start < 0) return drag;
+  let end = start + 1;
+  while (end < index.length && isWithin(index[end] as ProjectedNode, scroller)) end += 1;
+  const inFront = index.filter((entry, at) =>
+    entry.raw.hittable && (at >= end || (BAR_KINDS.has(entry.kind) && !isWithin(entry, scroller))) && entry.raw.rect.height < region.height / 2);
+  let { y } = drag;
+  for (;;) {
+    const cover = inFront.find(({ raw }) => contains(raw.rect, { x: drag.x, y }))?.raw.rect;
+    if (cover === undefined) break;
+    y = drag.dy > 0 ? cover.y + cover.height + DRAG_CLEARANCE : cover.y - DRAG_CLEARANCE;
+  }
+  if (y === drag.y) return drag;
+  const room = drag.dy > 0 ? region.y + region.height - DRAG_CLEARANCE - y : y - region.y - DRAG_CLEARANCE;
+  return room < Math.abs(drag.dy) / 2 ? drag : { ...drag, y, dy: Math.sign(drag.dy) * Math.min(Math.abs(drag.dy), room) };
 }

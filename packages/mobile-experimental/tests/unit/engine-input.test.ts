@@ -1652,6 +1652,30 @@ describe('deterministic actions', () => {
       expect(h.fake.lastArgs('swipe')).toEqual({ from: { x: 195, y: 700 }, to: { x: 195, y: 500 }, durationMs: 400 });
     });
 
+    it('starts a drag past a header that is in front of the scroll container, which takes the touch there', async () => {
+      const header = { depth: 1, role: 'View', label: 'Today', rect: { x: 0, y: 100, width: 390, height: 160 } };
+      const overlay = { depth: 1, role: 'View', label: 'Overlay', rect: { x: 0, y: 0, width: 390, height: 844 } };
+      const [app, list, ...rows] = rowAt('Row 1', { y: 110 }).map((node) => (node.label === 'Row 1' ? { ...node, hittable: false } : node));
+      const nodes = [app, list, ...[list, ...rows, header, overlay].map((node) => ({ ...node, depth: node!.depth + 1 }))];
+      const h = await listHarness({ ...LIST_SNAPSHOT, nodes });
+      await h.handle.perform!((await screenRootOf(h)).ref, { kind: 'swipe', direction: 'up', distance: 0.5, durationMs: 400 }, operation());
+      await h.handle.perform!((await observed(h, 'Row 1')).ref, { kind: 'scrollIntoView' }, operation());
+      expect(pans(h)).toEqual([
+        { from: { x: 195, y: 268 }, to: { x: 195, y: 568 }, durationMs: 400 },
+        { from: { x: 195, y: 268 }, to: { x: 195, y: 538 }, durationMs: 800 },
+      ]);
+    });
+
+    it.each(['screen', 'Outer'])('scrolls %s to its edge from the row under the finger, though a list nested in the same container is at its middle', async (target) => {
+      const outer = { depth: 1, role: 'ScrollView', label: 'Outer', rect: { x: 0, y: 100, width: 390, height: 600 } };
+      const nested = { depth: 2, role: 'ScrollView', label: 'Nested', rect: { x: 0, y: 300, width: 390, height: 210 } };
+      const below = { depth: 2, role: 'button', label: 'Below', rect: { x: 0, y: 510, width: 390, height: 180 } };
+      const h = await listHarness({ ...LIST_SNAPSHOT, nodes: [LIST_SNAPSHOT.nodes[0], outer, nested, below] });
+      const { ref } = target === 'screen' ? await screenRootOf(h) : await observed(h, target);
+      await h.handle.perform!(ref, { kind: 'scrollTo', edge: 'bottom' }, operation());
+      expect(new Set(pans(h).map((pan) => (pan as { from: { y: number } }).from.y))).toEqual(new Set([target === 'screen' ? 633 : 550]));
+    });
+
     it('does not drag a node inside its scroll container (a row flush with an edge included) or a node outside any container', async () => {
       const h = await listHarness();
       for (const name of ['Row 9', 'Row 5', 'Row 1', 'Row 12', 'Continue']) {
